@@ -1,0 +1,616 @@
+--[[
+    Fris Hub, Deepseek made
+    key: Fris829Nnnap0071jqbbi1
+    Модули: MM2, Dingus, Minesweeper + универсальные функции + статус аккаунта
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- ============================================================
+-- КОНФИГ ХАБА
+-- ============================================================
+local HUB = {
+    Name = "Fris",
+    Icon = "⚡️",
+    Key = "Fris829Nnnap0071jqbbi1",
+    Theme = {
+        Background = Color3.fromRGB(20, 20, 20),
+        Secondary = Color3.fromRGB(35, 35, 35),
+        Accent = Color3.fromRGB(255, 140, 0),        -- оранжевый
+        AccentDark = Color3.fromRGB(180, 90, 0),
+        Text = Color3.fromRGB(255, 255, 255),
+        TextDim = Color3.fromRGB(180, 180, 180),
+        Danger = Color3.fromRGB(255, 60, 60),
+        Success = Color3.fromRGB(0, 200, 100),
+    },
+}
+
+-- ============================================================
+-- ХРАНИЛИЩЕ СОСТОЯНИЯ
+-- ============================================================
+local State = {
+    KeyValid = false,
+    FirstJoin = nil,
+    Modules = {
+        MM2 = false,
+        Dingus = false,
+        Minesweeper = false,
+    },
+    Universal = {
+        Fly = false,
+        InfiniteJump = false,
+        Speed = false,
+        SpeedValue = 16,
+        Noclip = false,
+    },
+}
+
+-- ============================================================
+-- СОХРАНЕНИЕ ДАННЫХ (first join)
+-- ============================================================
+local function loadFirstJoin()
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(readfile("FrisHub.json"))
+    end)
+    if ok and data and data.firstJoin then
+        State.FirstJoin = data.firstJoin
+    else
+        State.FirstJoin = os.date("%Y-%m-%d %H:%M:%S")
+        pcall(function()
+            writefile("FrisHub.json", HttpService:JSONEncode({ firstJoin = State.FirstJoin }))
+        end)
+    end
+end
+
+local function saveFirstJoin()
+    pcall(function()
+        writefile("FrisHub.json", HttpService:JSONEncode({ firstJoin = State.FirstJoin }))
+    end)
+end
+
+-- ============================================================
+-- УТИЛИТЫ GUI
+-- ============================================================
+local function create(className, props)
+    local obj = Instance.new(className)
+    for k, v in pairs(props) do
+        obj[k] = v
+    end
+    return obj
+end
+
+local function corner(parent, radius)
+    return create("UICorner", { CornerRadius = UDim.new(0, radius or 8), Parent = parent })
+end
+
+local function stroke(parent, color, thickness)
+    return create("UIStroke", {
+        Color = color or HUB.Theme.Accent,
+        Thickness = thickness or 1,
+        Parent = parent,
+    })
+end
+
+-- ============================================================
+-- ЭКРАН КЛЮЧА
+-- ============================================================
+local function showKeyScreen()
+    local gui = create("ScreenGui", {
+        Name = "FrisKeyGui",
+        ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        Parent = CoreGui,
+    })
+
+    local bg = create("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.4,
+        Parent = gui,
+    })
+
+    local panel = create("Frame", {
+        Size = UDim2.new(0, 420, 0, 280),
+        Position = UDim2.new(0.5, -210, 0.5, -140),
+        BackgroundColor3 = HUB.Theme.Background,
+        Parent = bg,
+    })
+    corner(panel, 12)
+    stroke(panel, HUB.Theme.Accent, 2)
+
+    local title = create("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 50),
+        BackgroundTransparency = 1,
+        Text = HUB.Icon .. " " .. HUB.Name .. " Hub",
+        TextColor3 = HUB.Theme.Accent,
+        TextSize = 26,
+        Font = Enum.Font.GothamBold,
+        Parent = panel,
+    })
+
+    local subtitle = create("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 30),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundTransparency = 1,
+        Text = "Введите ключ для доступа",
+        TextColor3 = HUB.Theme.TextDim,
+        TextSize = 14,
+        Font = Enum.Font.Gotham,
+        Parent = panel,
+    })
+
+    local input = create("TextBox", {
+        Size = UDim2.new(1, -40, 0, 40),
+        Position = UDim2.new(0, 20, 0, 95),
+        BackgroundColor3 = HUB.Theme.Secondary,
+        Text = "",
+        PlaceholderText = "Ключ...",
+        TextColor3 = HUB.Theme.Text,
+        PlaceholderColor3 = HUB.Theme.TextDim,
+        TextSize = 14,
+        Font = Enum.Font.Gotham,
+        ClearTextOnFocus = false,
+        Parent = panel,
+    })
+    corner(input, 6)
+    stroke(input, HUB.Theme.AccentDark, 1)
+
+    local status = create("TextLabel", {
+        Size = UDim2.new(1, -40, 0, 20),
+        Position = UDim2.new(0, 20, 0, 140),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = HUB.Theme.Danger,
+        TextSize = 13,
+        Font = Enum.Font.Gotham,
+        Parent = panel,
+    })
+
+    local button = create("TextButton", {
+        Size = UDim2.new(1, -40, 0, 42),
+        Position = UDim2.new(0, 20, 0, 170),
+        BackgroundColor3 = HUB.Theme.Accent,
+        Text = "Войти",
+        TextColor3 = Color3.fromRGB(0, 0, 0),
+        TextSize = 16,
+        Font = Enum.Font.GothamBold,
+        Parent = panel,
+    })
+    corner(button, 6)
+
+    button.MouseButton1Click:Connect(function()
+        if input.Text == HUB.Key then
+            State.KeyValid = true
+            status.Text = "Ключ принят!"
+            status.TextColor3 = HUB.Theme.Success
+            task.wait(0.6)
+            gui:Destroy()
+            loadFirstJoin()
+            saveFirstJoin()
+            -- Переход к главному меню
+            _G.FrisHubBuildMain()
+        else
+            status.Text = "Неверный ключ"
+            status.TextColor3 = HUB.Theme.Danger
+        end
+    end)
+end
+
+-- ============================================================
+-- ГЛАВНОЕ МЕНЮ
+-- ============================================================
+local mainGui = nil
+local mainFrame = nil
+local tabs = {}
+local currentTab = "main"
+
+local function buildMain()
+    mainGui = create("ScreenGui", {
+        Name = "FrisHubMain",
+        ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        Parent = CoreGui,
+    })
+
+    mainFrame = create("Frame", {
+        Size = UDim2.new(0, 560, 0, 420),
+        Position = UDim2.new(0.5, -280, 0.5, -210),
+        BackgroundColor3 = HUB.Theme.Background,
+        Parent = mainGui,
+    })
+    corner(mainFrame, 12)
+    stroke(mainFrame, HUB.Theme.Accent, 2)
+
+    -- Заголовок
+    local header = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 50),
+        BackgroundColor3 = HUB.Theme.Secondary,
+        Parent = mainFrame,
+    })
+    corner(header, 12)
+
+    create("TextLabel", {
+        Size = UDim2.new(0, 200, 1, 0),
+        Position = UDim2.new(0, 16, 0, 0),
+        BackgroundTransparency = 1,
+        Text = HUB.Icon .. " " .. HUB.Name .. " Hub",
+        TextColor3 = HUB.Theme.Accent,
+        TextSize = 20,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = header,
+    })
+
+    -- Кнопка закрытия
+    local closeBtn = create("TextButton", {
+        Size = UDim2.new(0, 36, 0, 36),
+        Position = UDim2.new(1, -44, 0, 7),
+        BackgroundColor3 = HUB.Theme.Danger,
+        Text = "✕",
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextSize = 18,
+        Font = Enum.Font.GothamBold,
+        Parent = header,
+    })
+    corner(closeBtn, 6)
+    closeBtn.MouseButton1Click:Connect(function()
+        mainGui.Enabled = false
+    end)
+
+    -- Левая панель вкладок
+    local sidebar = create("Frame", {
+        Size = UDim2.new(0, 140, 1, -50),
+        Position = UDim2.new(0, 0, 0, 50),
+        BackgroundColor3 = HUB.Theme.Secondary,
+        Parent = mainFrame,
+    })
+
+    local tabList = {
+        { id = "main", label = "Главная" },
+        { id = "mm2", label = "MM2" },
+        { id = "dingus", label = "Dingus" },
+        { id = "mines", label = "Minesweeper" },
+        { id = "universal", label = "Универсальные" },
+        { id = "account", label = "Аккаунт" },
+    }
+
+    local content = create("Frame", {
+        Size = UDim2.new(1, -140, 1, -50),
+        Position = UDim2.new(0, 140, 0, 50),
+        BackgroundColor3 = HUB.Theme.Background,
+        Parent = mainFrame,
+    })
+
+    local function clearContent()
+        content:ClearAllChildren()
+    end
+
+    local function showTab(id)
+        currentTab = id
+        clearContent()
+
+        if id == "main" then
+            create("TextLabel", {
+                Size = UDim2.new(1, -32, 0, 40),
+                Position = UDim2.new(0, 16, 0, 16),
+                BackgroundTransparency = 1,
+                Text = "Добро пожаловать в Fris Hub",
+                TextColor3 = HUB.Theme.Accent,
+                TextSize = 20,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+            create("TextLabel", {
+                Size = UDim2.new(1, -32, 0, 80),
+                Position = UDim2.new(0, 16, 0, 60),
+                BackgroundTransparency = 1,
+                Text = "Выберите модуль слева. Универсальные функции работают в любой игре. Модули MM2, Dingus и Minesweeper запускаются по кнопке.",
+                TextColor3 = HUB.Theme.TextDim,
+                TextSize = 14,
+                Font = Enum.Font.Gotham,
+                TextWrapped = true,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+
+        elseif id == "mm2" then
+            local btn = create("TextButton", {
+                Size = UDim2.new(0, 200, 0, 44),
+                Position = UDim2.new(0, 16, 0, 16),
+                BackgroundColor3 = State.Modules.MM2 and HUB.Theme.Success or HUB.Theme.Accent,
+                Text = State.Modules.MM2 and "MM2: ВКЛ" or "Запустить MM2",
+                TextColor3 = Color3.fromRGB(0, 0, 0),
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                Parent = content,
+            })
+            corner(btn, 6)
+            btn.MouseButton1Click:Connect(function()
+                State.Modules.MM2 = not State.Modules.MM2
+                if State.Modules.MM2 then
+                    -- Запуск MM2 скрипта
+                    loadstring(game:HttpGet("https://raw.githubusercontent.com/rocket-way/fris-hub/main/modules/mm2.lua"))()
+                end
+                btn.Text = State.Modules.MM2 and "MM2: ВКЛ" or "Запустить MM2"
+                btn.BackgroundColor3 = State.Modules.MM2 and HUB.Theme.Success or HUB.Theme.Accent
+            end)
+
+        elseif id == "dingus" then
+            local btn = create("TextButton", {
+                Size = UDim2.new(0, 200, 0, 44),
+                Position = UDim2.new(0, 16, 0, 16),
+                BackgroundColor3 = State.Modules.Dingus and HUB.Theme.Success or HUB.Theme.Accent,
+                Text = State.Modules.Dingus and "Dingus: ВКЛ" or "Запустить Dingus",
+                TextColor3 = Color3.fromRGB(0, 0, 0),
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                Parent = content,
+            })
+            corner(btn, 6)
+            btn.MouseButton1Click:Connect(function()
+                State.Modules.Dingus = not State.Modules.Dingus
+                if State.Modules.Dingus then
+                    loadstring(game:HttpGet("https://raw.githubusercontent.com/rocket-way/fris-hub/main/modules/dingus.lua"))()
+                end
+                btn.Text = State.Modules.Dingus and "Dingus: ВКЛ" or "Запустить Dingus"
+                btn.BackgroundColor3 = State.Modules.Dingus and HUB.Theme.Success or HUB.Theme.Accent
+            end)
+
+        elseif id == "mines" then
+            local btn = create("TextButton", {
+                Size = UDim2.new(0, 200, 0, 44),
+                Position = UDim2.new(0, 16, 0, 16),
+                BackgroundColor3 = State.Modules.Minesweeper and HUB.Theme.Success or HUB.Theme.Accent,
+                Text = State.Modules.Minesweeper and "Minesweeper: ВКЛ" or "Запустить Minesweeper",
+                TextColor3 = Color3.fromRGB(0, 0, 0),
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                Parent = content,
+            })
+            corner(btn, 6)
+            btn.MouseButton1Click:Connect(function()
+                State.Modules.Minesweeper = not State.Modules.Minesweeper
+                if State.Modules.Minesweeper then
+                    loadstring(game:HttpGet("https://raw.githubusercontent.com/rocket-way/fris-hub/main/modules/minesweeper.lua"))()
+                end
+                btn.Text = State.Modules.Minesweeper and "Minesweeper: ВКЛ" or "Запустить Minesweeper"
+                btn.BackgroundColor3 = State.Modules.Minesweeper and HUB.Theme.Success or HUB.Theme.Accent
+            end)
+
+        elseif id == "universal" then
+            local function makeToggle(label, key, yPos)
+                local container = create("Frame", {
+                    Size = UDim2.new(1, -32, 0, 40),
+                    Position = UDim2.new(0, 16, 0, yPos),
+                    BackgroundColor3 = HUB.Theme.Secondary,
+                    Parent = content,
+                })
+                corner(container, 6)
+                create("TextLabel", {
+                    Size = UDim2.new(0, 200, 1, 0),
+                    Position = UDim2.new(0, 12, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = label,
+                    TextColor3 = HUB.Theme.Text,
+                    TextSize = 14,
+                    Font = Enum.Font.Gotham,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Parent = container,
+                })
+                local toggle = create("TextButton", {
+                    Size = UDim2.new(0, 50, 0, 26),
+                    Position = UDim2.new(1, -62, 0, 7),
+                    BackgroundColor3 = State.Universal[key] and HUB.Theme.Accent or HUB.Theme.AccentDark,
+                    Text = State.Universal[key] and "ВКЛ" or "ВЫКЛ",
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    TextSize = 12,
+                    Font = Enum.Font.GothamBold,
+                    Parent = container,
+                })
+                corner(toggle, 6)
+                toggle.MouseButton1Click:Connect(function()
+                    State.Universal[key] = not State.Universal[key]
+                    toggle.Text = State.Universal[key] and "ВКЛ" or "ВЫКЛ"
+                    toggle.BackgroundColor3 = State.Universal[key] and HUB.Theme.Accent or HUB.Theme.AccentDark
+                    _G.FrisUniversalApply(key, State.Universal[key])
+                end)
+            end
+
+            makeToggle("Fly", "Fly", 16)
+            makeToggle("Infinite Jump", "InfiniteJump", 64)
+            makeToggle("Speed", "Speed", 112)
+            makeToggle("Noclip", "Noclip", 160)
+
+        elseif id == "account" then
+            local avatar = create("ImageLabel", {
+                Size = UDim2.new(0, 80, 0, 80),
+                Position = UDim2.new(0, 16, 0, 16),
+                BackgroundColor3 = HUB.Theme.Secondary,
+                Image = "https://www.roblox.com/headshot-thumbnail/image?userId=" .. LocalPlayer.UserId .. "&width=150&height=150&format=png",
+                Parent = content,
+            })
+            corner(avatar, 8)
+
+            create("TextLabel", {
+                Size = UDim2.new(1, -120, 0, 24),
+                Position = UDim2.new(0, 108, 0, 20),
+                BackgroundTransparency = 1,
+                Text = "Имя: " .. LocalPlayer.Name,
+                TextColor3 = HUB.Theme.Text,
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+            create("TextLabel", {
+                Size = UDim2.new(1, -120, 0, 20),
+                Position = UDim2.new(0, 108, 0, 48),
+                BackgroundTransparency = 1,
+                Text = "Первый вход: " .. (State.FirstJoin or "—"),
+                TextColor3 = HUB.Theme.TextDim,
+                TextSize = 13,
+                Font = Enum.Font.Gotham,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+            create("TextLabel", {
+                Size = UDim2.new(1, -120, 0, 20),
+                Position = UDim2.new(0, 108, 0, 72),
+                BackgroundTransparency = 1,
+                Text = "План: Free",
+                TextColor3 = HUB.Theme.Accent,
+                TextSize = 13,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+            create("TextLabel", {
+                Size = UDim2.new(1, -32, 0, 20),
+                Position = UDim2.new(0, 16, 0, 110),
+                BackgroundTransparency = 1,
+                Text = "Игра: " .. game.PlaceId .. " (" .. game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name .. ")",
+                TextColor3 = HUB.Theme.TextDim,
+                TextSize = 13,
+                Font = Enum.Font.Gotham,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = content,
+            })
+        end
+
+        -- Обновление подсветки вкладок
+        for _, t in pairs(tabs) do
+            t.button.BackgroundColor3 = (t.id == id) and HUB.Theme.Accent or HUB.Theme.Secondary
+            t.button.TextColor3 = (t.id == id) and Color3.fromRGB(0, 0, 0) or HUB.Theme.Text
+        end
+    end
+
+    for i, tabData in ipairs(tabList) do
+        local btn = create("TextButton", {
+            Size = UDim2.new(1, -16, 0, 36),
+            Position = UDim2.new(0, 8, 0, 8 + (i - 1) * 42),
+            BackgroundColor3 = HUB.Theme.Secondary,
+            Text = tabData.label,
+            TextColor3 = HUB.Theme.Text,
+            TextSize = 14,
+            Font = Enum.Font.Gotham,
+            Parent = sidebar,
+        })
+        corner(btn, 6)
+        btn.MouseButton1Click:Connect(function()
+            showTab(tabData.id)
+        end)
+        table.insert(tabs, { id = tabData.id, button = btn })
+    end
+
+    -- Перетаскивание
+    local dragging, dragStart, startPos = false, nil, nil
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+
+    showTab("main")
+end
+
+_G.FrisHubBuildMain = buildMain
+
+-- ============================================================
+-- УНИВЕРСАЛЬНЫЕ ФУНКЦИИ
+-- ============================================================
+local flyConnection = nil
+local noclipConnection = nil
+
+_G.FrisUniversalApply = function(key, value)
+    if key == "Fly" then
+        if value then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp then return end
+            local bv = Instance.new("BodyVelocity")
+            bv.Name = "FrisFly"
+            bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+            bv.P = 1250
+            bv.Parent = hrp
+            flyConnection = RunService.RenderStepped:Connect(function()
+                local char2 = LocalPlayer.Character
+                local hrp2 = char2 and char2:FindFirstChild("HumanoidRootPart")
+                if not hrp2 then return end
+                local dir = Vector3.new()
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + Camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - Camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - Camera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + Camera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir = dir - Vector3.new(0, 1, 0) end
+                bv.Velocity = dir.Unit * 100
+            end)
+        else
+            if flyConnection then flyConnection:Disconnect(); flyConnection = nil end
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local bv = hrp:FindFirstChild("FrisFly")
+                if bv then bv:Destroy() end
+            end
+        end
+
+    elseif key == "InfiniteJump" then
+        if value then
+            _G.FrisInfJumpConn = UserInputService.JumpRequest:Connect(function()
+                local char = LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end)
+        else
+            if _G.FrisInfJumpConn then _G.FrisInfJumpConn:Disconnect(); _G.FrisInfJumpConn = nil end
+        end
+
+    elseif key == "Speed" then
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = value and State.Universal.SpeedValue or 16 end
+
+    elseif key == "Noclip" then
+        if value then
+            noclipConnection = RunService.Stepped:Connect(function()
+                local char = LocalPlayer.Character
+                if not char then return end
+                for _, part in pairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+            end)
+        else
+            if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
+        end
+    end
+end
+
+-- ============================================================
+-- ЗАПУСК
+-- ============================================================
+showKeyScreen()
+
+print("[Fris Hub] Загружен. Ключ: " .. HUB.Key)
